@@ -129,9 +129,11 @@ jsonld_to_mustache <- function(path) {
     stringr::str_trim)
 
   # Split temporal coverage on the /
-  tc <- stringr::str_split(json$temporalCoverage, "/")[[1]]
-  json$beginDate <- tc[1]
-  json$endDate <- tc[2]
+  if (length(json$temporalCoverage)) {
+    tc <- stringr::str_split(json$temporalCoverage, "/")[[1]]
+    if (!tc[1] %in% c(NA, "..")) json$beginDate <- tc[1]
+    if (!tc[2] %in% c(NA, "..")) json$endDate <- tc[2]
+  }
 
   json <- c(json, parse_spatialCoverage(json$spatialCoverage))
 

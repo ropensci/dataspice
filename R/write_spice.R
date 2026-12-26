@@ -63,36 +63,55 @@ write_spice <- function(path = file.path("data", "metadata"), ...) {
   authors <- purrr::pmap(creators, Person)
 
 
-  # Pre-process keywords
-  biblio_keywords <- if (is.na(biblio$keywords)) {
-    NULL
-  } else {
-    strsplit(biblio$keywords, ", ")[[1]]
+  # eml_to_spice() only writes the columns present in the source EML.
+  # Use exact lookup so missing optional columns return NULL.
+  keywords <- biblio[["keywords"]]
+  biblio_keywords <- NULL
+  if (!is.null(keywords) && !is.na(keywords)) {
+    biblio_keywords <- strsplit(as.character(keywords), ", ")[[1]]
+  }
+
+  bounds <- c(biblio[["northBoundCoord"]], biblio[["eastBoundCoord"]],
+              biblio[["southBoundCoord"]], biblio[["westBoundCoord"]])
+  geo <- NULL
+  if (length(bounds) == 4 && !anyNA(bounds)) {
+    geo <- list(type = "GeoShape", box = paste(bounds, collapse = " "))
+  }
+  name <- biblio[["geographicDescription"]]
+  place <- NULL
+  if (!is.null(geo) || any(!is.na(name))) {
+    place <- purrr::compact(list(type = "Place",
+                                name = name,
+                                geo = geo))
+  }
+
+  start <- biblio[["startDate"]]
+  end <- biblio[["endDate"]]
+  period <- NULL
+  if (any(!is.na(start))) {
+    # eml_to_spice() stores a singleDateTime in startDate.
+    period <- as.character(start)
+  }
+  if (any(!is.na(end))) {
+    if (is.null(period)) period <- ".."
+    period <- paste(period, end, sep = "/")
   }
 
   Dataset <- list(
     type = "Dataset",
-    name = biblio$title,
+    name = biblio[["title"]],
     creator = authors,
-    description = biblio$description,
-    datePublished = biblio$datePublished,
+    description = biblio[["description"]],
+    datePublished = biblio[["datePublished"]],
     keywords = biblio_keywords,
-    funder = biblio$funder,
-    temporalCoverage = paste(biblio$startDate, biblio$endDate, sep="/"),
-    license = biblio$license,
-    spatialCoverage = list(
-      type = "Place",
-      name = biblio$geographicDescription,
-      geo = list(
-        type = "GeoShape",
-        box = paste(biblio$northBoundCoord, biblio$eastBoundCoord,
-                    biblio$southBoundCoord, biblio$westBoundCoord)
-      )
-    ),
+    funder = biblio[["funder"]],
+    temporalCoverage = period,
+    license = biblio[["license"]],
+    spatialCoverage = place,
     variableMeasured = variableMeasured,
     distribution = distribution)
 
-  write_jsonld(Dataset, file.path(path, "dataspice.json"))
+  write_jsonld(purrr::compact(Dataset), file.path(path, "dataspice.json"))
 
 
 }
