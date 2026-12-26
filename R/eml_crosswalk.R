@@ -157,18 +157,25 @@ mappings <- list(
         return(list())
       }
 
-      parts <- strsplit(coverage, "/")
-
-      if (length(parts) != 1 && length(parts[[1]]) !=  2) {
+      # EML requires both dates for a range. Keep empty endpoints
+      # when splitting so an incomplete range cannot become a single date.
+      parts <- if (is.character(coverage) && length(coverage) == 1) {
+        stringr::str_split(coverage, "/")[[1]]
+      }
+      if (!length(parts) || length(parts) > 2 ||
+          any(parts %in% c(NA, "", "NA", ".."))) {
         warning("Failed to parse temporalCoverage of '",
                 coverage,
                 "'. Excluded from EML.")
         return(list())
       }
 
+      if (length(parts) == 1) {
+        return(list(singleDateTime = crosswalk_datetime(parts[1])))
+      }
       list(rangeOfDates = list(
-        beginDate = crosswalk_datetime(parts[[1]][[1]]),
-        endDate = crosswalk_datetime(parts[[1]][[1]])))
+        beginDate = crosswalk_datetime(parts[1]),
+        endDate = crosswalk_datetime(parts[2])))
     }
   ),
   "spatialCoverage" = list(
