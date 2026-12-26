@@ -146,3 +146,63 @@ test_that("eml_to_spice returns a list of tibbles", {
   tbl_lgl <- spice_ex %>% purrr::map(class) %>% purrr::map(~"tbl" %in% .)
   expect_true(all(unlist(tbl_lgl)))
 })
+
+test_that("metadata without keywords or coverage can be published", {
+  minimal <- eml
+  minimal$dataset$keywordSet <- NULL
+  minimal$dataset$coverage <- NULL
+  minimal$dataset$abstract <- NULL
+  minimal$dataset$project <- NULL
+  path <- tempfile()
+  tables <- eml_to_spice(minimal, path)
+  expect_false("keywords" %in% names(tables$biblio))
+
+  expect_silent(write_spice(path))
+  json <- file.path(path, "dataspice.json")
+  dataset <- jsonlite::read_json(json)
+  expect_equal(dataset$name, minimal$dataset$title)
+  expect_length(dataset$keywords, 0)
+  expect_length(dataset$temporalCoverage, 0)
+  expect_length(dataset$spatialCoverage, 0)
+
+  html <- file.path(path, "index.html")
+  build_site(json, out_path = html)
+  expect_true(any(grepl("No spatial coverage specified", readLines(html))))
+})
+
+test_that("blank optional columns behave like absent ones", {
+  path <- tempfile()
+  tables <- eml_to_spice(eml, path)
+  biblio <- tables$biblio["title"]
+  readr::write_csv(biblio, file.path(path, "biblio.csv"))
+  write_spice(path)
+  json <- file.path(path, "dataspice.json")
+  expected <- jsonlite::read_json(json)
+
+  biblio$keywords <- biblio$startDate <- biblio$endDate <- NA_character_
+  biblio$geographicDescription <- NA_character_
+  readr::write_csv(biblio, file.path(path, "biblio.csv"))
+  write_spice(path)
+  expect_equal(jsonlite::read_json(json), expected)
+})
+
+test_that("a single EML date survives the CSV and JSON-LD conversion", {
+  single <- eml
+  single$dataset$coverage$temporalCoverage <- list(
+    singleDateTime = list(calendarDate = "2022-03-10")
+  )
+  path <- tempfile()
+  tables <- eml_to_spice(single, path)
+  write_spice(path)
+  json <- file.path(path, "dataspice.json")
+  expect_identical(jsonlite::read_json(json)$temporalCoverage, "2022-03-10")
+  expect_null(jsonld_to_mustache(json)$endDate)
+
+  biblio <- tables$biblio
+  biblio$endDate <- biblio$startDate
+  biblio$startDate <- NA_character_
+  readr::write_csv(biblio, file.path(path, "biblio.csv"))
+  write_spice(path)
+  expect_identical(jsonlite::read_json(json)$temporalCoverage, "../2022-03-10")
+  expect_null(jsonld_to_mustache(json)$beginDate)
+})
